@@ -31,8 +31,13 @@ use the editor.
 
 ## Project rules
 
-- No backend or sign-in: all state lives in one localStorage entry through `src/hooks/use-love-store.ts`. Why: the user wants a fully client-side app.
+- No sign-in; the journal's state lives in one localStorage entry through `src/hooks/use-love-store.ts`. Lovable Cloud is used only for background push reminders. Why: the user wants the journal on the device, and push needs a server.
 - Schedule, streak, points and daily-reset rules are pure functions in `src/lib/schedule.ts`, covered by `src/test/schedule.test.ts`. Why: keeps the rules testable without a browser.
 - No remote images, audio or fonts: use inline SVG, Lucide icons, bundled `@fontsource` fonts and Web Audio synthesis (`src/lib/sound.ts`). Why: the user wants self-contained assets that cannot break.
 - Browser storage, clock and randomness are read only after mount (the page renders a placeholder until the store is ready). Why: avoids SSR hydration mismatches.
 - Offline support comes from `vite-plugin-pwa` (`generateSW`, output `dist/client/sw.js`), registered only by `src/lib/register-sw.ts`, which refuses dev, iframes and Lovable preview hosts; the manifest is the hand-written `public/manifest.webmanifest`. Why: a worker in previews serves stale code, and one registrar keeps the guards in one place.
+- Background push: a dedicated worker `public/push-sw.js` (scope `/push/`, no fetch handler) registered by `src/lib/push-client.ts`, separate from the offline `/sw.js`. Why: push must never touch the offline cache or its preview guards.
+- Push is sent from TanStack server code (`src/lib/push.server.ts`, WebCrypto only), triggered by the managed schedule `push-tick` calling `/api/public/jobs/push-tick`; no Supabase Edge Functions. Why: this stack runs server code on Workers.
+- Which reminder is due is a pure WIB rule in `src/lib/push-schedule.ts` (reusing `buildSchedule`), tested in `src/test/push-schedule.test.ts`; the unique `push_deliveries` row is the send-once lock. Why: one source of schedule truth and no double notifications.
+- Push tables have RLS on with no policies and are reached only through `supabaseAdmin`; a device is identified by its push endpoint. Why: there are no accounts.
+- The VAPID key pair is derived from the `VAPID_SEED` secret. Why: only one random secret has to be stored.

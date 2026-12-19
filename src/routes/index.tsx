@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { HeartBurst } from "@/components/love/Extras";
 import { HeaderCard } from "@/components/love/HeaderCard";
 import { OfflineBadge } from "@/components/love/OfflineBadge";
+import { PushCard } from "@/components/love/PushCard";
 import { Rewards } from "@/components/love/Rewards";
 import { ScheduleList, type ScheduleHandlers } from "@/components/love/ScheduleList";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import {
   totalPoints,
   type LoveState,
 } from "@/lib/schedule";
+import { isPushActive } from "@/lib/push-client";
 import { getAudio, notify, playBell, playTick } from "@/lib/sound";
 
 const DESCRIPTION =
@@ -120,7 +122,8 @@ function Journal({
     if (previous === undefined || previous === startedId || !item) return;
     if (Math.floor(nowSec / 60) !== item.start) return;
     playBell(2);
-    notify(`Waktunya: ${item.title}`, item.note ?? `Jam ${formatTime(item.start)} ya sayang ❤️`);
+    // With background reminders on, the phone already gets this pop-up from the server.
+    if (!isPushActive()) notify(`Waktunya: ${item.title}`, item.note ?? `Jam ${formatTime(item.start)} ya sayang ❤️`);
     toast(`${item.emoji} Waktunya ${item.title}`, { description: item.note ?? "Semangat ya sayang ❤️" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startedId]);
@@ -391,6 +394,8 @@ function Journal({
           Rangkuman disalin dan WhatsApp dibuka, tinggal pilih kontaknya.
         </p>
       </section>
+
+      <PushCard kuliah={state.kuliah} nightModeDate={day.nightMode ? day.date : null} />
     </main>
   );
 }
