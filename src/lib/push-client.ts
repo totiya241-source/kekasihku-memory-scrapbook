@@ -23,19 +23,48 @@ let active = false;
 /** True once this device has a live push subscription, so the page skips its own duplicate pop-up. */
 export const isPushActive = () => active;
 
-async function activeRegistration(): Promise<ServiceWorkerRegistration> {
-  const reg = await navigator.serviceWorker.register(WORKER_PATH, { scope: WORKER_SCOPE });
-  if (reg.active) return reg;
-  const worker = reg.installing ?? reg.waiting;
-  if (!worker) return reg;
-  await new Promise<void>((resolve, reject) => {
-    const check = () => {
-      if (worker.state === "activated") resolve();
-      else if (worker.state === "redundant") reject(new Error("push worker failed to install"));
-    };
-    worker.addEventListener("statechange", check);
-    check();
+function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  return Promise.race([
+    work,
+    new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error(`${what}: tidak ada jawaban setelah ${ms / 1000} detik`)), ms)),
+  ]);
+}
+
+/** Must be the first thing a tap does: iOS refuses the prompt once the tap has waited on anything else. */
+export function requestNotificationPermission(): Promise<NotificationPermission> {
+  return new Promise((resolve, reject) => {
+    try {
+      // Older Safari only supports the callback form and returns nothing.
+      const answer = Notification.requestPermission(resolve) as Promise<NotificationPermission> | undefined;
+      if (answer) answer.then(resolve, reject);
+    } catch (error) {
+      reject(error);
+    }
   });
+}
+
+/** Registers the push worker and waits until it is active. Safe to call early so the tap finds it ready. */
+export async function prepareWorker(): Promise<ServiceWorkerRegistration> {
+  const reg = await withTimeout(navigator.serviceWorker.register(WORKER_PATH, { scope: WORKER_SCOPE }), 15_000, `Pendaftaran ${WORKER_PATH}`);
+  if (!reg.active) {
+    const worker = reg.installing ?? reg.waiting;
+    if (worker) {
+      await withTimeout(
+        new Promise<void>((resolve, reject) => {
+          const check = () => {
+            if (worker.state === "activated") resolve();
+            else if (worker.state === "redundant") reject(new Error(`${WORKER_PATH} gagal dipasang (state: redundant)`));
+          };
+          worker.addEventListener("statechange", check);
+          check();
+        }),
+        15_000,
+        `Aktivasi ${WORKER_PATH}`,
+      );
+    }
+  }
+  if (!reg.active) throw new Error(`${WORKER_PATH} terdaftar tapi belum aktif`);
+  if (!reg.pushManager) throw new Error("pushManager tidak tersedia di service worker ini");
   return reg;
 }
 
@@ -55,14 +84,16 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 }
 
 export async function subscribePush(publicKey: string): Promise<PushSubscription> {
-  const reg = await activeRegistration();
+  if (!publicKey) throw new Error("Kunci publik VAPID kosong");
+  const reg = await prepareWorker();
   const sub =
     (await reg.pushManager.getSubscription()) ??
-    (await Promise.race([
+    // Some browsers never answer when their push service is unreachable; do not leave the button stuck.
+    (await withTimeout(
       reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }),
-      // Some browsers never answer when their push service is unreachable; do not leave the button stuck.
-      new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("push subscribe timed out")), 20_000)),
-    ]));
+      20_000,
+      "pushManager.subscribe",
+    ));
   active = true;
   return sub;
 }

@@ -56,8 +56,8 @@ async function sendPush(target: Target, message: PushMessage): Promise<number> {
 
 const gone = (status: number) => status === 404 || status === 410;
 
-export async function saveSubscription(input: Target & PushSettings): Promise<{ ok: boolean }> {
-  const { error } = await supabaseAdmin.from("push_subscriptions").upsert(
+export async function saveSubscription(input: Target & PushSettings): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { error, status } = await supabaseAdmin.from("push_subscriptions").upsert(
     {
       endpoint: input.endpoint,
       p256dh: input.p256dh,
@@ -68,8 +68,10 @@ export async function saveSubscription(input: Target & PushSettings): Promise<{ 
     },
     { onConflict: "endpoint" },
   );
-  if (error) console.error("saveSubscription", error.message);
-  return { ok: !error };
+  if (!error) return { ok: true };
+  console.error("saveSubscription", status, error.message);
+  // Shown as-is on the device so the owner can see exactly what failed.
+  return { ok: false, error: `HTTP ${status}${error.code ? ` (${error.code})` : ""}: ${error.message}` };
 }
 
 export type TestResult = { ok: true } | { ok: false; reason: "unknown-device" | "expired" | "failed" };

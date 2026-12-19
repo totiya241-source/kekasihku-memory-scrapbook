@@ -4,7 +4,15 @@ import { BellRing, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { existingSubscription, pushSupport, subscribePush, subscriptionKeys, type PushSupport } from "@/lib/push-client";
+import {
+  existingSubscription,
+  prepareWorker,
+  pushSupport,
+  requestNotificationPermission,
+  subscribePush,
+  subscriptionKeys,
+  type PushSupport,
+} from "@/lib/push-client";
 import { getPushPublicKey, savePushSubscription, sendTestPush } from "@/lib/push.functions";
 import type { KuliahWeek } from "@/lib/schedule";
 
@@ -21,6 +29,8 @@ const TEST_ERRORS = {
   failed: "Tes gagal terkirim. Coba lagi sebentar lagi ya.",
 } as const;
 
+const describe = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
+
 /** Background reminders: the phone gets a pop-up at each schedule time even when the app is closed. */
 export function PushCard({ kuliah, nightModeDate }: { kuliah: KuliahWeek; nightModeDate: string | null }) {
   const getKey = useServerFn(getPushPublicKey);
@@ -33,11 +43,20 @@ export function PushCard({ kuliah, nightModeDate }: { kuliah: KuliahWeek; nightM
   const settings = useRef({ kuliah, nightModeDate });
   settings.current = { kuliah, nightModeDate };
 
+  const publicKey = useRef<string | null>(null);
+
   useEffect(() => {
     void existingSubscription()
       .then(setSub)
       .catch(() => setSub(null));
-  }, []);
+    // Fetch the key and wake the worker ahead of time, so the tap itself only has to ask permission and subscribe.
+    void getKey()
+      .then((r) => {
+        publicKey.current = r.publicKey;
+      })
+      .catch(() => {});
+    if (pushSupport() === "ok") void prepareWorker().catch(() => {});
+  }, [getKey]);
 
   // Keep the server's copy of the class schedule and night mode in step with this device.
   const settingsKey = JSON.stringify({ kuliah, nightModeDate });
@@ -58,28 +77,35 @@ export function PushCard({ kuliah, nightModeDate }: { kuliah: KuliahWeek; nightM
       return;
     }
     setBusy("enable");
+    let step = "izin notifikasi (Notification.requestPermission)";
     try {
-      const permission = await Notification.requestPermission();
+      // First thing after the tap, before any network call: iOS drops the prompt otherwise.
+      const permission = await requestNotificationPermission();
       if (permission === "denied") {
-        setError("Izin notifikasi diblokir di browser ini. Buka pengaturan situs → Notifikasi → pilih \"Izinkan\", lalu tekan tombol ini lagi.");
+        setError("Izin notifikasi diblokir di browser ini (Notification.permission = \"denied\"). Buka pengaturan situs → Notifikasi → pilih \"Izinkan\", lalu tekan tombol ini lagi.");
         return;
       }
       if (permission !== "granted") {
-        setError("Izin notifikasi belum diberikan. Tekan tombol ini lagi lalu pilih \"Izinkan\" ya.");
+        setError(`Izin notifikasi belum diberikan (Notification.permission = "${permission}"). Tekan tombol ini lagi lalu pilih "Izinkan" ya.`);
         return;
       }
-      const { publicKey } = await getKey();
-      const created = await subscribePush(publicKey);
+      step = "ambil kunci publik VAPID";
+      const key = publicKey.current ?? (await getKey()).publicKey;
+      if (!key) throw new Error("Server mengembalikan kunci publik VAPID kosong");
+      publicKey.current = key;
+      step = "service worker (/push-sw.js)";
+      await prepareWorker();
+      step = "langganan push (pushManager.subscribe)";
+      const created = await subscribePush(key);
+      step = "simpan perangkat ke server";
       const keys = subscriptionKeys(created);
-      const saved = keys ? await save({ data: { ...keys, ...settings.current } }) : { ok: false };
-      if (!saved.ok) {
-        setError("Perangkat ini belum berhasil didaftarkan. Cek koneksi internet lalu coba lagi ya.");
-        return;
-      }
+      if (!keys) throw new Error("Langganan push tidak berisi endpoint / kunci p256dh / auth");
+      const saved = await save({ data: { ...keys, ...settings.current } });
+      if (!saved.ok) throw new Error(saved.error);
       setSub(created);
       toast.success("Notifikasi latar belakang aktif 🔔", { description: "Pengingat bakal masuk walau aplikasinya ditutup" });
-    } catch {
-      setError("Notifikasi belum berhasil diaktifkan. Pastikan ada internet dan izin notifikasi diizinkan, lalu coba lagi.");
+    } catch (e) {
+      setError(`Gagal di tahap: ${step}\n${describe(e)}`);
     } finally {
       setBusy(null);
     }
@@ -101,8 +127,8 @@ export function PushCard({ kuliah, nightModeDate }: { kuliah: KuliahWeek; nightM
         setError(TEST_ERRORS[result.reason]);
         if (result.reason !== "failed") setSub(null);
       }
-    } catch {
-      setError(TEST_ERRORS.failed);
+    } catch (e) {
+      setError(`${TEST_ERRORS.failed}\n${describe(e)}`);
     } finally {
       setBusy(null);
     }
@@ -132,7 +158,7 @@ export function PushCard({ kuliah, nightModeDate }: { kuliah: KuliahWeek; nightM
         <Send /> Kirim Tes Notifikasi (Jeda 5 Detik)
       </Button>
       {error && (
-        <p role="alert" className="mt-3 rounded-xl border border-dashed border-destructive bg-card px-3 py-2 text-sm text-destructive">
+        <p role="alert" className="mt-3 whitespace-pre-line break-words rounded-xl border border-dashed border-destructive bg-card px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
