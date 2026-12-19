@@ -389,8 +389,6 @@ function Journal({
           Rangkuman disalin dan WhatsApp dibuka, tinggal pilih kontaknya.
         </p>
       </section>
-
-      <p className="mt-8 text-center font-hand text-xl text-muted-foreground">dibuat dengan sayang ♡</p>
     </main>
   );
 }
