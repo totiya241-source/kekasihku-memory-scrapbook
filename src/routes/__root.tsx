@@ -11,7 +11,23 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import frauncesUrl from "@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2?url";
+import nunitoUrl from "@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2?url";
+import caveatUrl from "@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2?url";
+
+// Fonts ship with the app (no remote font host). Family names match the --font-* tokens in styles.css.
+const FONT_FACES = [
+  ["Fraunces Variable", frauncesUrl, "100 900"],
+  ["Nunito Variable", nunitoUrl, "200 1000"],
+  ["Caveat Variable", caveatUrl, "400 700"],
+]
+  .map(
+    ([family, url, weight]) =>
+      `@font-face{font-family:"${family}";font-style:normal;font-display:swap;font-weight:${weight};src:url(${url}) format("woff2-variations");}`,
+  )
+  .join("");
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
   return (
@@ -81,21 +97,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { name: "theme-color", content: "#FAF6F0" },
+      { title: "Kegiatan Kekasihku ❤️" },
+      { name: "description", content: "Jurnal scrapbook pengingat jadwal harian untuk kekasihku." },
+      { property: "og:title", content: "Kegiatan Kekasihku ❤️" },
+      { property: "og:description", content: "Jurnal scrapbook pengingat jadwal harian untuk kekasihku." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
   }),
   shellComponent: RootShell,
@@ -106,9 +121,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="id">
       <head>
         <HeadContent />
+        <style dangerouslySetInnerHTML={{ __html: FONT_FACES }} />
       </head>
       <body>
         {children}
@@ -125,6 +141,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <Toaster position="top-center" />
     </QueryClientProvider>
   );
 }

@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- No backend or sign-in: all state lives in one localStorage entry through `src/hooks/use-love-store.ts`. Why: the user wants a fully client-side app.
+- Schedule, streak, points and daily-reset rules are pure functions in `src/lib/schedule.ts`, covered by `src/test/schedule.test.ts`. Why: keeps the rules testable without a browser.
+- No remote images, audio or fonts: use inline SVG, Lucide icons, bundled `@fontsource` fonts and Web Audio synthesis (`src/lib/sound.ts`). Why: the user wants self-contained assets that cannot break.
+- Browser storage, clock and randomness are read only after mount (the page renders a placeholder until the store is ready). Why: avoids SSR hydration mismatches.
