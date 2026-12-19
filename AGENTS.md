@@ -35,3 +35,4 @@ use the editor.
 - Schedule, streak, points and daily-reset rules are pure functions in `src/lib/schedule.ts`, covered by `src/test/schedule.test.ts`. Why: keeps the rules testable without a browser.
 - No remote images, audio or fonts: use inline SVG, Lucide icons, bundled `@fontsource` fonts and Web Audio synthesis (`src/lib/sound.ts`). Why: the user wants self-contained assets that cannot break.
 - Browser storage, clock and randomness are read only after mount (the page renders a placeholder until the store is ready). Why: avoids SSR hydration mismatches.
+- Offline support comes from `vite-plugin-pwa` (`generateSW`, output `dist/client/sw.js`), registered only by `src/lib/register-sw.ts`, which refuses dev, iframes and Lovable preview hosts; the manifest is the hand-written `public/manifest.webmanifest`. Why: a worker in previews serves stale code, and one registrar keeps the guards in one place.

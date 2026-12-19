@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { HeartBurst } from "@/components/love/Extras";
 import { HeaderCard } from "@/components/love/HeaderCard";
+import { OfflineBadge } from "@/components/love/OfflineBadge";
 import { Rewards } from "@/components/love/Rewards";
 import { ScheduleList, type ScheduleHandlers } from "@/components/love/ScheduleList";
 import { Button } from "@/components/ui/button";
@@ -223,6 +224,7 @@ function Journal({
         <div className="min-w-0">
           <h1 className="text-[1.45rem] font-bold leading-tight tracking-tight">{APP_TITLE}</h1>
           <p className="font-hand text-xl text-muted-foreground">{dateLabel}</p>
+          <OfflineBadge />
         </div>
         <div className="flex shrink-0 gap-1">
           <Button

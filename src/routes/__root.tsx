@@ -28,6 +28,7 @@ const FONT_FACES = [
   .join("");
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { registerOfflineSupport } from "@/lib/register-sw";
 
 function NotFoundComponent() {
   return (
@@ -98,6 +99,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#FAF6F0" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Jadwal Sayang" },
       { title: "Kegiatan Kekasihku ❤️" },
       { name: "description", content: "Jurnal scrapbook pengingat jadwal harian untuk kekasihku." },
       { property: "og:title", content: "Kegiatan Kekasihku ❤️" },
@@ -111,6 +114,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -136,6 +141,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    void registerOfflineSupport();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
